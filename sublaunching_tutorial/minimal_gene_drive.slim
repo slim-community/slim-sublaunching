@@ -57,7 +57,7 @@ function (void) defineCfgParam(string$ name, lifs value) {
 }
 
 //// HELPER FUNCTION FOR FORMING A RESISTANCE ALLELE AT A GIVEN LOCUS.
-function (void)addResistanceAllele(o<Genome>$ genome, i$ locus) {
+function (void)addResistanceAllele(o<Haplosome>$ genome, i$ locus) {
     // Resistance alleles form at a specified rate.
     // m3 is R1 allele, m4 is R2.
     if(runif(1) < R1_OCCURRENCE_RATE)
@@ -67,9 +67,9 @@ function (void)addResistanceAllele(o<Genome>$ genome, i$ locus) {
 }
 
 //// FUNCTION FOR GERMLINE RESISTANCE AND HOMING DRIVE.
-function (void)germline(o<Genome>$ child_chromosome, o<Individual>$ parent, f$ resistance_rate) {
+function (void)germline(o<Haplosome>$ child_chromosome, o<Individual>$ parent, f$ resistance_rate) {
     // Determine presence of drive in this parent and wt in the chromosome inherited from this parent.
-    if (sum(parent.genomes.countOfMutationsOfType(m2)) & sum(child_chromosome.countOfMutationsOfType(m1))) {
+    if (sum(parent.haplosomes.countOfMutationsOfType(m2)) & sum(child_chromosome.countOfMutationsOfType(m1))) {
         if (runif(1) < resistance_rate)
             // Resistance forms:
             addResistanceAllele(child_chromosome, 0);
@@ -82,14 +82,14 @@ function (void)germline(o<Genome>$ child_chromosome, o<Individual>$ parent, f$ r
 //// GENE DRIVE IMPLEMENTATION RULES THAT OCCUR IN EVERY CHILD.
 1: modifyChild() {
     // Apply effects that happen in the germline.
-    germline(childGenome1, parent1, RESISTANCE_FORMATION_RATE);
-    germline(childGenome2, parent2, RESISTANCE_FORMATION_RATE);
+    germline(child.haploidGenome1, parent1, RESISTANCE_FORMATION_RATE);
+    germline(child.haploidGenome2, parent2, RESISTANCE_FORMATION_RATE);
     return T;
 }
 
 //// AGE BASED SURVIVAL RULES.
 late() {
-    sim.subpopulations.individuals.fitnessScaling = 0;
+    sim.subpopulations.individuals.fitnessScaling = 0.0;
 }
 
 //// RULES FOR FITNESS BASED ON GENOTYPE.
@@ -98,9 +98,9 @@ function (f$)genotypeFitness(o<Individual>$ ind) {
     c1_value = 1.0;
     c2_value = 1.0;
     // Check both chromosomes for the drive.
-    if (ind.genome1.countOfMutationsOfType(m2))
+    if (ind.haploidGenome1.countOfMutationsOfType(m2))
         c1_value = DRIVE_FITNESS;
-    if (ind.genome2.countOfMutationsOfType(m2))
+    if (ind.haploidGenome2.countOfMutationsOfType(m2))
         c2_value = DRIVE_FITNESS;
     // Return fitness for individual with this genotype.
     return sqrt(c1_value * c2_value);
@@ -163,18 +163,18 @@ reproduction(NULL, "F") {
 }
 
 //// START THE SIMULATION BY ADDING AN INITIAL WILD POPULATION.
-1 {
+1 early() {
     // Start with a population of wild type flies.
     sim.addSubpop("p1", CAPACITY);
-    p1.individuals.genomes.addNewDrawnMutation(m1, 0);
+    p1.individuals.haplosomes.addNewDrawnMutation(m1, 0);
 }
 
 //// DROP A GROUP OF MODIFIED INDIVIDUALS INTO THE POPULATION.
-6 {
+6 early() {
     sim.addSubpop("p2", DROP_SIZE);
     drop = p2.individuals;
     // Now set the drop individuals to the correct genotypes:
-    drop.genomes.addNewDrawnMutation(m2, 0);
+    drop.haplosomes.addNewDrawnMutation(m2, 0);
     // Now that genes have been set, move all the individuals from the drop into p1:
     p1.takeMigrants(drop);
 }
@@ -183,12 +183,12 @@ reproduction(NULL, "F") {
 106 late() {
     // Calculate rates:
     all = sim.subpopulations.individuals;
-    num_wt = sum(all.genomes.countOfMutationsOfType(m1));
-    num_dr = sum(all.genomes.countOfMutationsOfType(m2));
-    num_r1 = sum(all.genomes.countOfMutationsOfType(m3));
-    num_r2 = sum(all.genomes.countOfMutationsOfType(m4));
-    num_has_drive = sum(all.genome1.countOfMutationsOfType(m2)
-                      | all.genome2.countOfMutationsOfType(m2));
+    num_wt = sum(all.haplosomes.countOfMutationsOfType(m1));
+    num_dr = sum(all.haplosomes.countOfMutationsOfType(m2));
+    num_r1 = sum(all.haplosomes.countOfMutationsOfType(m3));
+    num_r2 = sum(all.haplosomes.countOfMutationsOfType(m4));
+    num_has_drive = sum(all.haploidGenome1.countOfMutationsOfType(m2)
+                      | all.haploidGenome2.countOfMutationsOfType(m2));
 
     rate_wt = num_wt / (2 * size(all));
     rate_dr = num_dr / (2 * size(all));
@@ -203,4 +203,3 @@ reproduction(NULL, "F") {
         catn("OUT:" + HOMING_SUCCESS_RATE + "," + RESISTANCE_FORMATION_RATE + ",0,0,0,0,0,0");
     sim.simulationFinished();
 }
-
